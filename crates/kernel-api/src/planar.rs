@@ -100,8 +100,10 @@ pub trait Planar: Backend {
     /// loop and then its holes, each loop a list of corners that closes back to its first), not
     /// only along their outline or through one of its corners: a piece of it lies in a region
     /// farther than `margin` from every loop, or it crosses a profile thinner than that from one
-    /// side to the other.
-    fn path_runs_inside(&self, path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margin: f64) -> bool;
+    /// side to the other. With a `growth` above `margin` the regions are taken grown by it (the
+    /// footprint of a profile whose sides have leaned out that far): the path also runs inside
+    /// where it comes nearer than `growth` less `margin` to a loop.
+    fn path_runs_inside(&self, path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margin: f64, growth: f64) -> bool;
     /// The three points a sketch solver holds a circle by, in the orthonormal frame `x`, `y` about
     /// `c`, at `radius` and starting `from` radians.
     fn circle_points(&self, c: Vec3, x: Vec3, y: Vec3, radius: f64, from: f64) -> [Vec3; 3];

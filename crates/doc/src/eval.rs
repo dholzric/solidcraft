@@ -18257,12 +18257,6 @@ fn feature_tools_with_constructor(
                 }
                 (false, None) => None,
             };
-            // The curved (or slanted) To face the tool is cut back to, with a taper or without
-            // (#15820): see the straight path below. Not when the extrude runs From a slanted
-            // face To a flat one, which ends on the To face's plane.
-            let curved = curved_face(&tst, to_end_face, Some(n))
-                .filter(|_| toward_to && from_to.is_none())
-                .filter(|_| !to_end_face.is_some_and(|face| runs_along(&tst, face, n) && !meets_footprint(&tst, face, &ss.plane, &regions)));
             let to_offset = match (&extent.to, &extent.to_offset) {
                 (Some(_), Some(e)) => val(vals, e, Kind::Length)?,
                 _ => 0.0,
@@ -18363,6 +18357,15 @@ fn feature_tools_with_constructor(
                 (Some(e), Some(_)) => val(vals, e, Kind::Angle)?,
                 (None, _) => taper,
             };
+            // The curved (or slanted) To face the tool is cut back to, with a taper or without
+            // (#15820): see the straight path below. Not when the extrude runs From a slanted
+            // face To a flat one, which ends on the To face's plane. Nor a face along the
+            // extrusion the tool never meets: one clear of the profile, and of how far a taper
+            // that grows the profile has spread its sides by the To point's level (#10711).
+            let spread = if taper > 0.0 { d.abs() * taper.tan() } else { 0.0 };
+            let curved = curved_face(&tst, to_end_face, Some(n))
+                .filter(|_| toward_to && from_to.is_none())
+                .filter(|_| !to_end_face.is_some_and(|face| runs_along(&tst, face, n) && !meets_footprint(&tst, face, &ss.plane, &regions, spread)));
             // Both ways from the start: a second distance, or symmetric (To Object makes a
             // symmetric extrude one-sided, as on the straight path below).
             let two_ways = extent.distance2.is_some() || (extent.to.is_none() && extent.direction == crate::Direction::Symmetric);
@@ -26138,8 +26141,10 @@ fn runs_along(st: &ModelState, (bi, fi): (usize, usize), n: Vec3) -> bool {
 /// make: their exact curves, sampled finely, meet a region where they run through its inside, so
 /// also across a profile narrower than the steps between the samples, not where they only run
 /// along its outline or through one of its corners (#7330); the kernel answers that from the
-/// samples and the outline's polylines.
-fn meets_footprint(st: &ModelState, (bi, fi): (usize, usize), plane: &Plane, regions: &[Region2]) -> bool {
+/// samples and the outline's polylines. `growth` is how far a taper has moved the profile's sides
+/// out by where the extrusion would end: the face also meets a region where it runs within that
+/// of its outline, through the inside of the footprint the taper has grown (#10711).
+fn meets_footprint(st: &ModelState, (bi, fi): (usize, usize), plane: &Plane, regions: &[Region2], growth: f64) -> bool {
     let Some(b) = st.bodies.get(bi) else { return false };
     let tol = (b.body.size() * 1e-4).max(1e-4);
     let Ok(edges) = b.body.edge_polylines(tol) else { return true };
@@ -26150,7 +26155,7 @@ fn meets_footprint(st: &ModelState, (bi, fi): (usize, usize), plane: &Plane, reg
         regions.iter().map(|r| r.loops().map(|l| l.polyline(1e-3).into_vec().into_iter().map(xy).collect()).collect()).collect();
     // Off the outline is farther than the wall's samples (`tol`) and the outline's (1e-3) can
     // stray from each other: a round wall flush with a round profile crosses its chords.
-    curves.iter().any(|c| kernel::planar::path_runs_inside(c, &regions, tol + 1e-3))
+    curves.iter().any(|c| kernel::planar::path_runs_inside(c, &regions, tol + 1e-3, growth))
 }
 
 /// The body at `p` when the face there is not planar.

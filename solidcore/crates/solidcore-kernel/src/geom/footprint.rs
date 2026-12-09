@@ -21,8 +21,21 @@ use crate::geom::vector2d::Vec2;
 /// closes back to its first point within `margin`, over that seam); one that starts where `path`
 /// starts or ends where it ends crosses nothing. A single point runs inside where it lies in a
 /// region farther than `margin` from every loop.
+///
+/// With a `growth` above `margin` the regions are taken grown by it: each also holds what lies
+/// within `growth` of one of its loops (past its outer loop, or in a hole), as the footprint of a
+/// profile does once its sides have leaned out that far, its corners rounded. `path` then also
+/// runs inside where it comes nearer than `growth` less `margin` to a loop: such a point lies in a
+/// grown region farther than `margin` from the grown outline. A step of `path` is nearest the
+/// loops at one of the points it is split at (its ends, where it crosses a loop, level with a loop
+/// corner), so the distance is taken at those. A `growth` of `margin` or less grows nothing.
 #[must_use]
-pub fn path_runs_inside(path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margin: f64) -> bool {
+pub fn path_runs_inside(
+    path: &[[f64; 2]],
+    regions: &[Vec<Vec<[f64; 2]>>],
+    margin: f64,
+    growth: f64,
+) -> bool {
     let edges: Vec<(Vec2, Vec2)> = regions
         .iter()
         .flatten()
@@ -35,9 +48,12 @@ pub fn path_runs_inside(path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margi
             .map(|&(a, b)| to_segment(q, a, b))
             .fold(f64::INFINITY, f64::min)
     };
+    // How near a loop `path` must come to lie in the grown regions; none without a growth.
+    let reach = growth - margin;
+    let grown = |q: Vec2| reach > 0.0 && clear(q) < reach;
     let points: Vec<Vec2> = path.iter().map(|&p| Vec2::from_array(p)).collect();
     if let [q] = points[..] {
-        return held(q) && clear(q) > margin;
+        return (held(q) && clear(q) > margin) || grown(q);
     }
     // The pieces of `path` between where it meets the outline, in order, each with whether it
     // lies in a region.
@@ -60,6 +76,9 @@ pub fn path_runs_inside(path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margi
         }
         ts.retain(|t| (0.0..=1.0).contains(t));
         ts.sort_by(f64::total_cmp);
+        if ts.iter().any(|&t| grown(p + r * t)) {
+            return true;
+        }
         for t in ts.windows(2) {
             let &[t0, t1] = t else { continue };
             let (a, b) = (p + r * t0, p + r * t1);
@@ -188,9 +207,10 @@ mod tests {
         assert!(path_runs_inside(
             &[[-5.0, 5.0], [15.0, 5.0]],
             &[square()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
-        assert!(path_runs_inside(&[[5.0, 5.0]], &[square()], MARGIN));
+        assert!(path_runs_inside(&[[5.0, 5.0]], &[square()], MARGIN, 0.0));
     }
 
     #[test]
@@ -198,14 +218,16 @@ mod tests {
         assert!(!path_runs_inside(
             &[[0.0, -5.0], [0.0, 15.0]],
             &[square()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
         assert!(!path_runs_inside(
             &[[-1.0, 1.0], [1.0, -1.0]],
             &[square()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
-        assert!(!path_runs_inside(&[[0.0, 5.0]], &[square()], MARGIN));
+        assert!(!path_runs_inside(&[[0.0, 5.0]], &[square()], MARGIN, 0.0));
     }
 
     #[test]
@@ -219,15 +241,20 @@ mod tests {
             [e, 10.0 - e],
             [e, e],
         ];
-        assert!(!path_runs_inside(&ring, &[square()], MARGIN));
+        assert!(!path_runs_inside(&ring, &[square()], MARGIN, 0.0));
     }
 
     #[test]
     fn a_hole_is_not_inside() {
         let mut framed = square();
         framed.push(vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0], [2.0, 8.0]]);
-        assert!(!path_runs_inside(&[[5.0, 5.0]], &[framed.clone()], MARGIN));
-        assert!(path_runs_inside(&[[1.0, 5.0]], &[framed], 0.5));
+        assert!(!path_runs_inside(
+            &[[5.0, 5.0]],
+            &[framed.clone()],
+            MARGIN,
+            0.0
+        ));
+        assert!(path_runs_inside(&[[1.0, 5.0]], &[framed], 0.5, 0.0));
     }
 
     #[test]
@@ -235,7 +262,8 @@ mod tests {
         assert!(path_runs_inside(
             &[[-1.0, 0.0], [1.0, 0.0]],
             &[thin()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
     }
 
@@ -244,7 +272,8 @@ mod tests {
         assert!(path_runs_inside(
             &[[-1.0, 0.0], [0.0, 0.0], [1.0, 0.0]],
             &[thin()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
     }
 
@@ -259,7 +288,7 @@ mod tests {
             [-1.0, 0.0],
             [0.0, 0.0],
         ];
-        assert!(path_runs_inside(&closed, &[thin()], MARGIN));
+        assert!(path_runs_inside(&closed, &[thin()], MARGIN, 0.0));
     }
 
     #[test]
@@ -267,12 +296,68 @@ mod tests {
         assert!(!path_runs_inside(
             &[[0.0, 0.0], [1.0, 0.0]],
             &[thin()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
         assert!(!path_runs_inside(
             &[[-1.0, 0.0], [0.0, 0.0]],
             &[thin()],
-            MARGIN
+            MARGIN,
+            0.0
         ));
+    }
+
+    #[test]
+    fn a_path_beside_the_outline_runs_inside_a_profile_grown_past_it() {
+        // 2 past the square's side at x = 10, nearest it between the path's own ends.
+        let beside = [[12.0, -5.0], [12.0, 15.0]];
+        assert!(!path_runs_inside(&beside, &[square()], MARGIN, 0.0));
+        assert!(path_runs_inside(&beside, &[square()], MARGIN, 3.0));
+        assert!(path_runs_inside(&[[12.0, 5.0]], &[square()], MARGIN, 3.0));
+        // Grown by 2 the outline only reaches the path, and by 1 it stays short of it.
+        for growth in [2.0, 1.0] {
+            assert!(!path_runs_inside(&beside, &[square()], MARGIN, growth));
+            assert!(!path_runs_inside(
+                &[[12.0, 5.0]],
+                &[square()],
+                MARGIN,
+                growth
+            ));
+        }
+    }
+
+    #[test]
+    fn a_grown_profile_is_round_at_its_corners() {
+        // Both come nearest the square at its corner (10, 10), 2 √2 away at (12, 12): the point
+        // lies there, the step passes it half way.
+        let passing = [[10.0, 14.0], [14.0, 10.0]];
+        for path in [&[[12.0, 12.0]][..], &passing[..]] {
+            assert!(!path_runs_inside(path, &[square()], MARGIN, 2.5));
+            assert!(path_runs_inside(path, &[square()], MARGIN, 3.0));
+        }
+    }
+
+    #[test]
+    fn a_hole_closes_in_by_the_growth() {
+        // The middle of the hole lies 3 from its sides.
+        let mut framed = square();
+        framed.push(vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0], [2.0, 8.0]]);
+        assert!(!path_runs_inside(
+            &[[5.0, 5.0]],
+            &[framed.clone()],
+            MARGIN,
+            2.5
+        ));
+        assert!(path_runs_inside(&[[5.0, 5.0]], &[framed], MARGIN, 3.5));
+    }
+
+    #[test]
+    fn a_path_along_the_outline_runs_inside_the_grown_profile() {
+        let along = [[0.0, -5.0], [0.0, 15.0]];
+        assert!(path_runs_inside(&along, &[square()], MARGIN, 1.0));
+        // A growth within the margin, none, a negative one and one that is no number grow nothing.
+        for growth in [MARGIN, 0.0, -1.0, f64::NAN] {
+            assert!(!path_runs_inside(&along, &[square()], MARGIN, growth));
+        }
     }
 }

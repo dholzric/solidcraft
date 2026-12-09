@@ -91,8 +91,8 @@ impl Planar for Solidcore {
         section_corners::reach_through_rounds(end, toward, sections, rounds, most).map_err(|e| PlanarRefused(e.to_string()))
     }
 
-    fn path_runs_inside(&self, path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margin: f64) -> bool {
-        footprint::path_runs_inside(path, regions, margin)
+    fn path_runs_inside(&self, path: &[[f64; 2]], regions: &[Vec<Vec<[f64; 2]>>], margin: f64, growth: f64) -> bool {
+        footprint::path_runs_inside(path, regions, margin, growth)
     }
 
     fn circle_points(&self, c: Vec3, x: Vec3, y: Vec3, radius: f64, from: f64) -> [Vec3; 3] {
@@ -145,8 +145,10 @@ mod tests {
         assert_eq!(Solidcore.left_side_inside_circle(a, 2.0, quarter, a, 2.0, 1e-9), Some(true));
         let square = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]];
         let region = std::slice::from_ref(&square);
-        for path in [vec![[5.0, 5.0]], vec![[-5.0, 5.0], [15.0, 5.0]], vec![[0.0, -5.0], [0.0, 15.0]]] {
-            assert_eq!(Solidcore.path_runs_inside(&path, region, 0.1), footprint::path_runs_inside(&path, region, 0.1));
+        for path in [vec![[5.0, 5.0]], vec![[-5.0, 5.0], [15.0, 5.0]], vec![[0.0, -5.0], [0.0, 15.0]], vec![[12.0, 5.0]]] {
+            for growth in [0.0, 3.0] {
+                assert_eq!(Solidcore.path_runs_inside(&path, region, 0.1, growth), footprint::path_runs_inside(&path, region, 0.1, growth));
+            }
         }
         let xy = Plane::XY;
         let tilted = Plane { origin: Vec3::new(1.0, 2.0, 3.0), x: Vec3::new(0.0, 1.0, 0.0), y: Vec3::new(0.0, 0.0, 1.0) };

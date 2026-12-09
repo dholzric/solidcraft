@@ -6042,6 +6042,56 @@ fn a_profile_thinner_than_the_outline_margin_across_a_wall_keeps_the_trim_to_the
     );
 }
 
+/// A taper that grows the profile into a wall along the extrusion meets that wall (#10711): the
+/// tool is trimmed to the body, as it is where the profile itself crosses the wall, and does not
+/// run on through the wall to the point's height. A circle r 5 at z 40 over a post (r 10, 20
+/// tall), extruded To a point on the post's wall at z 10 with a taper of 10°, would be r 5 + 30
+/// tan 10° = 10.29 there, past the wall: it ends on the post's top at z 20, where it is r 5 + 20
+/// tan 10° = 8.53, and joined to the post it leaves no lip past the wall. At 5° it is r 7.62 at
+/// z 10 and never meets the wall, so it still ends at the point's height. Each is the frustum
+/// π h (5² + 5 r + r²) / 3 of its height h and end radius r. A flat wall is met the same way: a
+/// 6 mm square at z 30 over a 10 x 10 post (20 tall), To a point on a side wall at z 5 at 10°,
+/// ends on the post's top, the frustum h (a² + a b + b²) / 3 of height 10 between squares of side
+/// a = 6 and b = 6 + 20 tan 10°, and does not run on to z 5, where it would be 14.82 wide.
+#[test]
+fn a_taper_that_grows_the_profile_into_a_wall_along_the_extrusion_is_trimmed_to_the_body() {
+    use std::f64::consts::PI;
+    let over_the_post = |extrude: Value| {
+        let mut s = Session::default();
+        run(&mut s, "solid.cylinder", json!({"base":[0,0,0],"axis":[0,0,1],"radius":10,"height":20,"body_name":"Post"}));
+        run(&mut s, "sketch.create", json!({"plane":"XY","offset":40.0,"name":"Top"}));
+        run(&mut s, "sketch.circle.center", json!({"center":[0.0,0.0],"radius":5.0}));
+        run(&mut s, "sketch.finish", json!({}));
+        run(&mut s, "solid.extrude", extrude);
+        s
+    };
+    let frustum = |h: f64, degrees: f64| {
+        let r = 5.0 + h * degrees.to_radians().tan();
+        PI * h * (25.0 + 5.0 * r + r * r) / 3.0
+    };
+    let (trimmed, through) = (frustum(20.0, 10.0), frustum(30.0, 10.0));
+    let s = over_the_post(json!({"sketch":"Top","taper":"10 deg","to":[6,8,10],"body_name":"W"}));
+    let v = body_volume(&s, "W");
+    assert!(rel(v, trimmed) < 1e-6, "10 deg made {v}: trimmed to the body is {trimmed}, run on to z 10 is {through}");
+    let mut s = over_the_post(json!({"sketch":"Top","taper":"10 deg","to":[6,8,10],"operation":"join"}));
+    let (v, joined) = (body_volume(&s, "Post"), 2000.0 * PI + trimmed);
+    assert!(rel(v, joined) < 1e-6, "10 deg joined makes {v}: the post and the trimmed tool are {joined}");
+    let (lo, hi) = bounds(&mut s, "Post");
+    assert!(lo[0] > -10.0 - 1e-6 && hi[0] < 10.0 + 1e-6, "the joined post reaches past its wall: x {} to {}", lo[0], hi[0]);
+    let s = over_the_post(json!({"sketch":"Top","taper":"5 deg","to":[6,8,10],"body_name":"W"}));
+    let (v, level) = (body_volume(&s, "W"), frustum(30.0, 5.0));
+    assert!(rel(v, level) < 1e-6, "5 deg made {v}: ended at z 10 is {level}");
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"corner":[0,0,0],"length":10,"width":10,"height":20,"body_name":"Post"}));
+    run(&mut s, "sketch.create", json!({"plane":"XY","offset":30.0,"name":"Top"}));
+    run(&mut s, "sketch.rectangle.two_point", json!({"p0":[2.0,2.0],"p1":[8.0,8.0]}));
+    run(&mut s, "sketch.finish", json!({}));
+    run(&mut s, "solid.extrude", json!({"sketch":"Top","taper":"10 deg","to":[10,5,5],"body_name":"W"}));
+    let b = 6.0 + 20.0 * 10f64.to_radians().tan();
+    let (v, trimmed) = (body_volume(&s, "W"), 10.0 * (36.0 + 6.0 * b + b * b) / 3.0);
+    assert!(rel(v, trimmed) < 1e-6, "the square made {v}: trimmed to the body is {trimmed}");
+}
+
 /// #19532: a dome on a box top adds two thirds of its base times its height, and it is kept when
 /// the design is saved and read back.
 #[test]
