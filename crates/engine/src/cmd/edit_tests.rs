@@ -3605,9 +3605,21 @@ fn a_sketch_name_finds_the_sketch_of_the_component_that_asks() {
     let extrude = run(&mut s, "solid.extrude", json!({"sketch": "Profile", "distance": 5}))["feature"].as_u64().unwrap();
     assert_eq!(sketch_of(&s, extrude), right, "the active component's own sketch is extruded, not the first `Profile`");
     // The same name opens the same sketch for editing.
+    let saved = serde_json::to_value(s.doc.sketch(right).unwrap()).unwrap();
     run(&mut s, "sketch.edit", json!({"sketch": "Profile"}));
     assert_eq!(s.active_sketch, Some(right), "the active component's own sketch is opened");
+    // Asking for it again by name keeps that edit open, so Cancel takes back all of it.
+    run(&mut s, "sketch.rectangle.two_point", json!({"p0": [30, 30], "p1": [35, 35]}));
+    run(&mut s, "sketch.edit", json!({"sketch": "Profile"}));
+    run(&mut s, "sketch.cancel", json!({}));
+    assert_eq!(serde_json::to_value(s.doc.sketch(right).unwrap()).unwrap(), saved, "the cancelled edit leaves nothing");
+    // An id names its own feature: a sketch called by a box's id is not reached by that id.
+    let block = run(&mut s, "solid.box", json!({"length": 2, "width": 2, "height": 2, "corner": [50, 0, 0]}))["feature"].as_u64().unwrap();
+    run(&mut s, "sketch.create", json!({"plane": "XY", "name": block.to_string()}));
+    run(&mut s, "sketch.rectangle.two_point", json!({"p0": [60, 0], "p1": [62, 2]}));
     run(&mut s, "sketch.finish", json!({}));
+    let error = s.execute("solid.extrude", &json!({"sketch": block, "distance": 5})).unwrap_err().to_string();
+    assert!(error.contains(&format!("`{block}` is not a sketch")), "{error}");
     // From the design root, which holds neither sketch, the shared name is refused with both ids.
     run(&mut s, "component.activate", json!({"component": 0}));
     let features = s.doc.features.len();

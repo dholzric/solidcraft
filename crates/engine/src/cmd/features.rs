@@ -7692,14 +7692,16 @@ pub(super) fn sketch_id(s: &Session, v: Option<&Value>, cmd: &str, what: &str) -
     }
 }
 
-/// The sketch `key` names: a sketch's id first, as sketch lookups always read one, then a name by
+/// The sketch `key` names: a feature's id first, as sketch lookups always read one, then a name by
 /// the one rule every name lookup follows (#11258, #28953). The active component's own sketch
 /// wins, and a name several sketches share there is refused with their ids, never read as the
 /// first of them. `Ok(None)`: no sketch has that id or name.
 pub(crate) fn find_sketch<'a>(s: &'a Session, key: &str, cmd: &str) -> Result<Option<&'a solidcraft_doc::Feature>> {
     let is_sketch = |f: &solidcraft_doc::Feature| matches!(f.kind, FeatureKind::Sketch { .. });
-    if let Some(f) = key.parse::<u64>().ok().and_then(|id| s.doc.feature(id)).filter(|f| is_sketch(f)) {
-        return Ok(Some(f));
+    // An id names its own feature only: one that is not a sketch is no sketch, never a sketch
+    // that happens to be called by that number.
+    if let Some(f) = key.parse::<u64>().ok().and_then(|id| s.doc.feature(id)) {
+        return Ok(Some(f).filter(|f| is_sketch(f)));
     }
     s.doc.find_one_feature_in(key, Some(s.active_component), is_sketch).map_err(|ids| {
         let ids = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");

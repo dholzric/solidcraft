@@ -272,7 +272,7 @@ impl Session {
                 Value::Number(n) => Some(n.to_string()),
                 _ => None,
             })
-            && self.doc.find_feature(&key).is_some_and(|feature| Some(feature.id) == self.active_sketch)
+            && crate::cmd::find_sketch(self, &key, spec.id).ok().flatten().is_some_and(|feature| Some(feature.id) == self.active_sketch)
             && params.get("view").is_none_or(|value| value.is_null() || value.as_u64().is_some_and(|view| Some(view) == self.sketching_view))
         {
             return Ok(None);
