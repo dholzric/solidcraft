@@ -1666,6 +1666,14 @@ fn fit_curves_to_the_section_of_a_further_placement() {
     corners.sort();
     corners.dedup();
     assert_eq!(corners, [[0, 0], [0, 20], [30, 0], [30, 20]], "{si}");
+    run(&mut s, "sketch.finish", json!({}));
+    // A move not yet captured counts too: the first placement moved up to z = 100, uncaptured,
+    // is fitted where it is shown, on the plane z = 105.
+    let first = s.doc.occurrences.iter().map(|o| o.id).min().unwrap();
+    run(&mut s, "occurrence.move", json!({"occurrence": first, "translate": [0, 0, 100], "capture": false}));
+    run(&mut s, "sketch.create", json!({"plane": "XY", "offset": 105}));
+    let r = run(&mut s, "sketch.fit_curves_to_section", json!({"body": "Body1"}));
+    assert_eq!(r["curves"].as_array().unwrap().len(), 4, "{r}");
 }
 
 /// A 60 x 40 x 12 mm plate with its four upright edges rounded (radius 10), a boss of radius 12
