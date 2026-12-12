@@ -1672,6 +1672,38 @@ fn drawing_on_a_model_vertex_of_a_moved_part_projects_it() {
     assert!((at[0] - 30.0).abs() < 1e-6 && (at[1] - 20.0).abs() < 1e-6, "{at:?}");
 }
 
+/// A sketch on a face of a part's first placement reads the model where that placement is, even
+/// with another placement of the part active: a snap to the first placement's corner lands on it
+/// as it did before the other placement was activated.
+#[test]
+fn a_face_sketch_snaps_where_its_own_placement_is() {
+    let mut s = Session::default();
+    run(&mut s, "component.create", json!({"name": "Part", "grounded": false}));
+    run(&mut s, "solid.box", json!({"length": 30, "width": 20, "height": 10}));
+    run(&mut s, "component.activate", json!({"component": "root"}));
+    let other = run(&mut s, "occurrence.copy", json!({"component": "Part", "translate": [100, 0, 0]}))["occurrence"].as_u64().unwrap();
+    let first = s.doc.occurrences.iter().find(|o| o.id != other).unwrap().id;
+    run(&mut s, "component.activate", json!({"component": "Part", "occurrence": first, "path": [first]}));
+    run(&mut s, "sketch.create", json!({"plane": {"face": [15, 10, 10]}, "project_edges": false}));
+    let snapped = |s: &mut Session| {
+        let before: Vec<Value> = inspect(s)["points"].as_array().unwrap().iter().map(|p| p["id"].clone()).collect();
+        run(s, "sketch.point", json!({"point": {"vertex": [30, 20, 10]}}));
+        let si = inspect(s);
+        let p = si["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| !before.contains(&p["id"]) && p["link"].is_string())
+            .unwrap_or_else(|| panic!("{si}"))
+            .clone();
+        [p["at"][0].as_f64().unwrap(), p["at"][1].as_f64().unwrap()]
+    };
+    let at_first = snapped(&mut s);
+    run(&mut s, "component.activate", json!({"component": "Part", "occurrence": other, "path": [other]}));
+    let at_other = snapped(&mut s);
+    assert!((at_first[0] - at_other[0]).abs() < 1e-6 && (at_first[1] - at_other[1]).abs() < 1e-6, "{at_first:?} {at_other:?}");
+}
+
 #[test]
 fn fit_curves_to_a_mesh_section() {
     let mut s = Session::default();
