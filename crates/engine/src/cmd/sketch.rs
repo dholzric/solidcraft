@@ -2977,12 +2977,16 @@ fn circle_size(s: &Session, p: &Value, cmd: &str) -> Result<(f64, Option<(String
 /// parameter is in the design's units (`1 - w` in an inch design is 1 in less `w`, #9015), where
 /// [`solidcraft_doc::Document::eval`] reads it as mm. A drawing sheet (`paper`) reads its own
 /// expressions in mm.
-/// It is read as the parameter [`drawn_unit`] makes reads it: a bare area or volume follows the
-/// design's length too (`sqrt(w*w + 1)` adds 1 in², not 1 mm²).
+/// A length is read as the parameter [`drawn_unit`] makes reads it: a bare area or volume follows
+/// the design's length too (`sqrt(w*w + 1)` adds 1 in², not 1 mm²). Any other kind (an angle) is
+/// read as the rebuild reads it ([`solidcraft_doc::Document::eval_as_features`]).
 pub(super) fn drawn_value(doc: &solidcraft_doc::Document, e: &str, kind: Kind, paper: bool) -> solidcraft_doc::Result<f64> {
     use solidcraft_doc::expr;
-    if paper || kind != Kind::Length || expr::references(e).is_empty() {
+    if paper || expr::references(e).is_empty() {
         return doc.eval(e, kind);
+    }
+    if kind != Kind::Length {
+        return solidcraft_doc::Document::eval_as_features(&doc.evaluation_values(), e, kind);
     }
     let scale = expr::unit_info(doc.units.trim()).map_or(1.0, |(_, scale)| scale);
     let defaults = expr::Defaults::for_unit(&drawn_unit(doc, e), scale);

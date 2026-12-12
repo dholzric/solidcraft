@@ -10048,6 +10048,18 @@ fn sketch_commands_read_bare_numbers_beside_a_parameter_as_the_rebuild_does() {
     );
     drawn(&[], "sketch.slot.center_point", json!({"center": [0, 0], "end": [90, 0], "width": "1 - w"}));
     drawn(&[], "sketch.text", json!({"text": "I", "at": [0, 0], "height": "1 - w"}));
+    // An angle beside a parameter is drawn at the angle the rebuild reads.
+    let mut s = drawn(&[], "sketch.text", json!({"text": "I", "at": [0, 0], "angle": "atan(w / (1 - w))"}));
+    let id = s.doc.features.last().map(|f| f.id).expect("the sketch");
+    let text_angle = |sk: &Sketch| sk.links.iter().find_map(|l| if let LinkSource::Text { angle, .. } = &l.source { Some(*angle) } else { None });
+    let created = text_angle(s.doc.sketch(id).expect("stored")).expect("a text");
+    // Rebuilt from its expression: `w` moved and back.
+    run(&mut s, "sketch.finish", json!({}));
+    run(&mut s, "parameters.change", json!({"name": "w", "expression": "0.3"}));
+    run(&mut s, "parameters.change", json!({"name": "w", "expression": "0.2"}));
+    let state = s.model.state();
+    let rebuilt = text_angle(&state.sketch(id).expect("evaluated").sketch).expect("a text");
+    assert!(created.abs() > 1e-6 && (created - rebuilt).abs() < 1e-12, "created {created}, rebuilt {rebuilt}");
     drawn(&[], "sketch.rectangle.rounded", json!({"p0": [0, 0], "p1": [90, 90], "radius": "1 - w"}));
     drawn(&square, "sketch.fillet", json!({"points": ["l1.end"], "radius": "1 - w"}));
     // The offset went 4.08 mm outward; it is 20.32 mm inward.
