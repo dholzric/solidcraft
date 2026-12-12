@@ -743,6 +743,57 @@ fn pattern_on_path_follows_a_bodys_edge_from_the_end_nearest_the_first_point() {
     }
 }
 
+/// A Pattern on Path along the edges of a body in another component, moved and turned, follows
+/// the edges where they are shown, picked there; so does a Pipe along them. A 100 long rail in a
+/// part moved 50 along y and turned a quarter about z runs from y = 50 to 150 along x = 0. Before,
+/// a point on its edge where it is shown found no edge, and a point where the rail was before the
+/// move built the copies (and the pipe) along x, where the rail is not.
+#[test]
+fn a_pattern_along_the_edges_of_a_moved_and_turned_part_follows_them_where_they_are_shown() {
+    let start = |bead: bool| {
+        let mut s = Session::default();
+        if bead {
+            run(&mut s, "solid.box", json!({"length": 2, "width": 2, "height": 2, "corner": [-1, 49, 2], "body_name": "Bead"}));
+        }
+        run(&mut s, "component.create", json!({"name": "Part", "grounded": false}));
+        run(&mut s, "solid.box", json!({"length": 100, "width": 2, "height": 2, "corner": [0, 0, 0], "operation": "new_body", "body_name": "Rail"}));
+        run(&mut s, "occurrence.move", json!({"occurrence": "Part:1", "translate": [0, 50, 0], "axis": [0, 0, 1], "angle": "90 deg"}));
+        let _ = s.execute("component.activate", &json!({"component": "Root"}));
+        assert_eq!(s.active_component, 0);
+        s
+    };
+    let rail = [[-2.0, 50.0, 0.0], [0.0, 150.0, 2.0]];
+    let bead = |y: f64| [[-1.0, y - 1.0, 2.0], [1.0, y + 1.0, 4.0]];
+
+    let mut s = start(true);
+    run(&mut s, "solid.pattern.path", json!({"bodies": ["Bead"], "path_body": "Rail", "path_edges": [[0, 60, 2]], "count": 3, "spacing": 20}));
+    let mut reopened = Session::new(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap());
+    for s in [&mut s, &mut reopened] {
+        let boxes = body_boxes(s);
+        assert_eq!(boxes.len(), 4, "{boxes:?}");
+        assert_box(&boxes[0], rail);
+        for (got, y) in boxes[1..].iter().zip([50.0, 70.0, 90.0]) {
+            assert_box(got, bead(y));
+        }
+    }
+    // Turned a further quarter about the picked point, the rail runs along x through it, and so
+    // do the copies: the pattern is built again, not served as it was.
+    run(&mut s, "occurrence.move", json!({"occurrence": "Part:1", "space": "world", "axis": [0, 0, 1], "angle": "90 deg", "origin": [0, 60, 0]}));
+    let beads: Vec<[[f64; 3]; 2]> = body_boxes(&mut s).into_iter().filter(|b| (b[1][0] - b[0][0] - 2.0).abs() < 1e-6).collect();
+    assert_eq!(beads.len(), 3, "{beads:?}");
+    let mut along: Vec<f64> = beads.iter().map(|b| ((b[0][0] + b[1][0]) / 2.0).abs().round()).collect();
+    along.sort_by(f64::total_cmp);
+    assert_eq!(along, [0.0, 20.0, 40.0], "{beads:?}");
+    assert!(beads.iter().all(|b| (b[0][1] - 49.0).abs() < 1e-6), "{beads:?}");
+
+    let mut s = start(false);
+    run(&mut s, "solid.pipe", json!({"path_body": "Rail", "path_edges": [[0, 60, 2]], "diameter": 1, "operation": "new_body", "body_name": "Tube"}));
+    let boxes = body_boxes(&mut s);
+    assert_eq!(boxes.len(), 2, "{boxes:?}");
+    assert_box(&boxes[0], rail);
+    assert_box(&boxes[1], [[-0.5, 50.0, 1.5], [0.5, 150.0, 2.5]]);
+}
+
 /// #16084: a closed chain of edges starts where the first point picks it. A 2 mm cube centred
 /// on the front of the top outline of a 40 x 20 x 10 block with its upright edges rounded 4,
 /// picked there, is copied 10 or 20 along the outline: 10 stays on the 32 long front edge, at
