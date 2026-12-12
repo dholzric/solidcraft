@@ -263,6 +263,40 @@ mod weld_tests {
         s.execute("weld.delete", &json!({"id":id})).unwrap();
         assert!((volume(&mut s) - parts).abs() < 1e-6);
     }
+
+    #[test]
+    fn a_weld_on_a_moved_components_parts_has_its_bead_where_they_stand() {
+        // The tee of `a_built_weld_s_bead_is_shown_measured_and_exported` in a component turned a
+        // quarter about Z and moved 200 along X: a point (x, y, z) of it stands at (200 - y, x, z).
+        // Its weld, picked where the parts stand, said "built" but had no bead.
+        let mut s = Session::default();
+        let holder = s.execute("component.create", &json!({"name":"Holder","grounded":false})).unwrap()["occurrence"].as_u64().unwrap();
+        s.execute("solid.box", &json!({"length":100,"width":100,"height":10,"corner":[0,0,0],"body_name":"Base"})).unwrap();
+        s.execute("solid.box", &json!({"length":100,"width":10,"height":60,"corner":[0,45,10],"operation":"new","body_name":"Stem"})).unwrap();
+        s.execute("occurrence.move", &json!({"occurrence":holder,"axis":[0,0,1],"angle":"90 deg","capture":true})).unwrap();
+        s.execute("occurrence.move", &json!({"occurrence":holder,"translate":[200,0,0],"capture":true})).unwrap();
+        let picks = json!({"line":[{"face":[170,50,10],"body":"Base","index":0},{"face":[155,50,40],"body":"Stem","index":3}]});
+        s.execute("weld.create", &json!({"weld_type":"fillet","size":{"a":"4 mm"},"face":"flat","picks":picks})).unwrap();
+        assert_eq!(s.execute("weld.status", &json!({})).unwrap()["welds"][0]["status"], "built");
+        let bead = |s: &mut Session| {
+            let m = s.execute("inspect.measure", &json!({})).unwrap();
+            m["bodies"].as_array().unwrap().iter().find(|b| b["name"] == "W1 bead").cloned()
+        };
+        let corner = |b: &Value, end: &str| -> Vec<f64> { (0..3).map(|i| b["bbox"][end][i].as_f64().unwrap()).collect() };
+        let near = |got: Vec<f64>, want: [f64; 3]| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6);
+        // Legs of 4√2 in the corner at y = 45, z = 10, along the 100 mm joint: 1600 mm³.
+        let b = bead(&mut s).expect("the weld's bead");
+        let leg = 4.0 * 2f64.sqrt();
+        assert!((b["volume_mm3"].as_f64().unwrap() - 1600.0).abs() < 1.0, "{b}");
+        assert!(near(corner(&b, "min"), [155.0, 0.0, 10.0]) && near(corner(&b, "max"), [155.0 + leg, 100.0, 10.0 + leg]), "{b}");
+        // Moving the component again lays the weld again where the parts now stand: no bead is
+        // left behind at their old place, and the bead is there exactly when weld.status says built.
+        s.execute("occurrence.move", &json!({"occurrence":holder,"translate":[0,0,30],"capture":true})).unwrap();
+        let built = s.execute("weld.status", &json!({})).unwrap()["welds"][0]["status"] == "built";
+        let b = bead(&mut s);
+        assert_eq!(b.is_some(), built, "{b:?}");
+        assert!(b.as_ref().is_none_or(|b| corner(b, "min")[2] > 30.0), "{b:?}");
+    }
 }
 
 // The helpers other modules' tests use: one file, also built by tests/integration.rs.
