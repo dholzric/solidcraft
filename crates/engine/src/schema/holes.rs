@@ -101,7 +101,9 @@ pub struct HoleThread {
     /// The designation as written (`M6`, `1/4-20 UNC`); one given as a text parameter or
     /// expression, the size it comes to now.
     pub designation: String,
-    /// `right`, `left` or `both`; `left` for a designation that ends in `LH`.
+    /// `right`, `left` or `both`: the hand the thread turns in the model. `left` for a designation
+    /// that ends in `LH`, except on a body mirror's copy, which turns the other way (the copy of
+    /// an `M6-LH` hole is right-hand, as `model.threads` records it).
     pub hand: String,
     /// The tolerance class, when one was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]

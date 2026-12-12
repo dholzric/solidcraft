@@ -155,6 +155,20 @@ fn a_mirrored_tapped_hole_is_reported_with_the_hand_its_copy_turns() {
     assert_eq!(at(&r, -15.0, 20.0)["source_feature"]["name"], "Right", "{r}");
     // Each hand of each designation is a specification of its own.
     assert_eq!(r["groups"].as_array().map(Vec::len), Some(4), "{r}");
+
+    // The hand is the one of the hole's own thread, not of a longer thread on a wider step of
+    // the same axis: an M6-LH tapped 2 mm from below into the floor of an M10 tapped 4 mm deep.
+    let mut s = crate::session();
+    plate(&mut s);
+    run(&mut s, "solid.hole", json!({"position": [15, 20, 10], "thread": "M10", "depth": 4, "name": "Wide"}));
+    run(
+        &mut s,
+        "solid.hole",
+        json!({"position": [15, 20, 0], "direction": [0, 0, 1], "thread": "M6-LH", "depth": 6, "thread_depth": 2, "name": "Narrow"}),
+    );
+    let r = run(&mut s, "inspect.holes", json!({}));
+    let h = holes(&r).into_iter().find(|h| h["source_feature"]["name"] == "Narrow").unwrap_or_else(|| panic!("no Narrow hole: {r}"));
+    assert_eq!((&h["thread"]["designation"], &h["thread"]["hand"]), (&json!("M6-LH"), &json!("left")), "{h}");
 }
 
 #[test]
