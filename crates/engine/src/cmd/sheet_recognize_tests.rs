@@ -141,7 +141,7 @@ fn the_surface_point_of_a_placed_body_is_where_the_body_is_shown() {
         let outside = |x: f64, y: f64| {
             (y.abs() < 1e-9 && (54.0 - 1e-9..=110.0).contains(&x))
                 || ((x - 50.0).abs() < 1e-9 && (4.0 - 1e-9..=40.0).contains(&y))
-                || (x <= 54.0 && y <= 4.0 && ((x - 54.0).hypot(y - 4.0) - 4.0).abs() < 1e-9)
+                || (x <= 54.0 && y <= 4.0 && ((x - 54.0).det_hypot(y - 4.0) - 4.0).abs() < 1e-9)
         };
         let at = point(&m);
         assert!(matches!(at.as_slice(), [x, y, z_at] if outside(*x, *y) && z.contains(z_at)), "{name}: {m}");
