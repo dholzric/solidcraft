@@ -307,8 +307,10 @@ fn component_of(s: &Session, p: &Value, cmd: &str) -> Result<u64> {
     // "3") is refused: it used to be read as 0, so the call changed the design's folders instead.
     let c = match p.get("component") {
         None | Some(Value::Null) => 0,
+        // A whole-valued float (1.0) is an integer to JSON Schema, which the parameter schema declares.
         Some(v) => v
             .as_u64()
+            .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0 && (0.0..=9_007_199_254_740_992.0).contains(f)).map(|f| f as u64))
             .ok_or_else(|| bad(cmd, format!("`component` must be a whole number, 0 or more (a component's id; 0 is the design){}", given(v))))?,
     };
     if c != 0 && !s.doc.components.iter().any(|x| x.id == c) {
@@ -7305,8 +7307,10 @@ mod tests {
         run(&mut s, "browser.group", json!({"folder": "bodies", "name": "Null", "component": null}));
         run(&mut s, "browser.group", json!({"folder": "bodies", "name": "Zero", "component": 0}));
         run(&mut s, "browser.group", json!({"folder": "bodies", "name": "Part's", "component": part}));
+        // A whole-valued float is the integer the schema admits.
+        run(&mut s, "browser.group", json!({"folder": "bodies", "name": "Float", "component": part as f64}));
         let in_component = |c: u64| s.doc.browser_groups.iter().filter(|g| g.component == c).count();
-        assert_eq!((in_component(0), in_component(part)), (3, 1));
+        assert_eq!((in_component(0), in_component(part)), (3, 2));
     }
 
     #[test]
