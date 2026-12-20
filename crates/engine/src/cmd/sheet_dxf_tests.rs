@@ -914,7 +914,7 @@ fn a_per_body_export_that_fails_part_way_names_the_files_already_written() {
     assert!(std::path::Path::new(&first).is_file(), "the first file was written");
     let message = refused.err().unwrap_or_default();
     assert!(message.contains("Side Wall"), "names the file that failed: {message}");
-    assert!(message.contains(&format!("written before it: {first}")), "names the file already written: {message}");
+    assert!(message.contains(&format!("written before it: {first:?}")), "names the file already written, quoted: {message}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
