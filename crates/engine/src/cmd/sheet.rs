@@ -2899,7 +2899,8 @@ fn export_dxf(s: &mut Session, p: &Value) -> Result<Value> {
                     // Files before this one are new, those after it are as they were: say which.
                     let before = files.iter().filter_map(|f: &DxfFile| f.path.clone()).collect::<Vec<_>>();
                     // Each path quoted, so a body named `A.dxf, panel-B` cannot read as two files.
-                    let before = if before.is_empty() { "none".to_string() } else { before.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>().join(", ") };
+                    let before =
+                        if before.is_empty() { "none".to_string() } else { before.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>().join(", ") };
                     return Err(EngineError::Other(format!("{file}: {e} (the later bodies' files are not written; written before it: {before})")));
                 }
                 files.push(DxfFile { body: body.clone(), path: Some(file.clone()), dxf: None, bends: *bends });
