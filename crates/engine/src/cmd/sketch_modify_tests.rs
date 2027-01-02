@@ -15905,6 +15905,13 @@ fn circle_offsets_keep_their_shared_centres_rules() {
     assert!((gap - (before[1] - before[0])).abs() < 1e-9, "{:?}", radii(&s));
 
     let mut s = new_sketch();
+    let circle = ids(&run(&mut s, "sketch.circle.center", json!({"center": [0, 0], "radius": 10}))["curves"]);
+    let copy = ids(&run(&mut s, "sketch.offset", json!({"curves": circle, "distance": 1}))["created"]["curves"]);
+    let (was, before) = (distance(&s), radii(&s));
+    run(&mut s, "sketch.scale", json!({"entities": copy, "factor": 3}));
+    assert_eq!((distance(&s), radii(&s)), (was, before), "the offset alone stays where its original puts it");
+
+    let mut s = new_sketch();
     run(&mut s, "parameters.add", json!({"name": "cx", "expression": "20 mm"}));
     let circle = ids(&run(&mut s, "sketch.circle.center", json!({"center": ["cx", "0 mm"], "radius": 10}))["curves"]);
     let copy = ids(&run(&mut s, "sketch.offset", json!({"curves": circle, "distance": 1}))["created"]["curves"]);
