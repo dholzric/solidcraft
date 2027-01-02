@@ -7645,6 +7645,8 @@ fn a_ribbon_groups_name_shows_whole_beside_its_arrow() {
     let mut plugin = grouped_gears();
     plugin.ribbon_groups = serde_json::from_value(json!([{"label":"Knowledge","entries":["bevel","spur"]}])).unwrap();
     h.app.plugin_menu.listed = vec![plugin];
+    // A scan of installed plugins that ends late would replace the list.
+    h.app.plugin_menu.loaded = true;
     h.frames(4);
     let drawn: Vec<String> = h
         .shapes
