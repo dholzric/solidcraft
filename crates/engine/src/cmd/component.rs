@@ -489,12 +489,11 @@ pub(crate) fn refuse_filled_virtual(before: &Document, after: &Document) -> Resu
 /// for those that name a parameter (text that names none, such as `"5 mm"`, is kept as its number).
 fn expressed_point(s: &Session, p: &Value, key: &str, cmd: &str) -> Result<(Vec3, [Option<String>; 3])> {
     let mut kept: [Option<String>; 3] = Default::default();
-    let entries = match p.get(key) {
-        Some(Value::Array(a)) if a.len() == 3 && a.iter().any(Value::is_string) => a,
-        _ => return Ok((move_vector(p, key, Vec3::ZERO, true, cmd)?, kept)),
+    let Some(entries) = p.get(key).and_then(crate::schema::component::point_with_text) else {
+        return Ok((move_vector(p, key, Vec3::ZERO, true, cmd)?, kept));
     };
     let mut v = [0.0; 3];
-    for ((entry, slot), keep) in entries.iter().zip(v.iter_mut()).zip(kept.iter_mut()) {
+    for ((entry, slot), keep) in entries.into_iter().zip(v.iter_mut()).zip(kept.iter_mut()) {
         *slot = match entry {
             Value::Number(n) => n.as_f64().ok_or_else(|| bad(cmd, format!("{key} entries must be numbers or length expressions")))?,
             Value::String(e) => {

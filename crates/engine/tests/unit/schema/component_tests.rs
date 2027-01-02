@@ -1225,7 +1225,10 @@ fn the_check_reads_the_occurrence_keys_as_the_handlers_do() {
         issues("occurrence.move", json!({"occurrence": 1, "translate": [true, "dy", 0]})),
         ["translate entries must be numbers or length expressions"]
     );
-    // `occurrence.copy` takes length text too.
+    // `occurrence.copy` takes length text too, in both forms of a point, as `occurrence.move` does.
+    for command in ["occurrence.copy", "occurrence.move"] {
+        assert_eq!(issues(command, json!({"occurrence": 1, "translate": {"x": "1 in", "y": 0, "z": 0}})), none);
+    }
     assert_eq!(issues("occurrence.copy", json!({"occurrence": 1, "translate": ["1 in", 0, 0]})), none);
     assert_eq!(
         issues("occurrence.copy", json!({"occurrence": 1, "translate": [true, "1 in", 0]})),

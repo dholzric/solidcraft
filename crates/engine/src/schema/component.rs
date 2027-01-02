@@ -1506,6 +1506,16 @@ macro_rules! move_point {
     };
 }
 
+/// The x, y and z of a point given as `[x, y, z]` or `{x, y, z}` with text among them.
+pub(crate) fn point_with_text(v: &Value) -> Option<[&Value; 3]> {
+    let entries = match v {
+        Value::Array(a) => <[&Value; 3]>::try_from(a.iter().collect::<Vec<_>>()).ok()?,
+        Value::Object(o) => [o.get("x")?, o.get("y")?, o.get("z")?],
+        _ => return None,
+    };
+    entries.iter().any(|v| v.is_string()).then_some(entries)
+}
+
 /// `occurrence.move`'s `translate`: three numbers, or three entries of which some are length
 /// expressions (#8192). Whether the expressions work out is the handler's to say.
 #[derive(Clone, Debug, PartialEq)]
@@ -1516,7 +1526,7 @@ pub enum MoveTranslate {
 
 fn move_translate_key<'de, D: Deserializer<'de>>(d: D) -> Result<Option<MoveTranslate>, D::Error> {
     let v = Value::deserialize(d)?;
-    if matches!(&v, Value::Array(a) if a.len() == 3 && a.iter().any(Value::is_string)) {
+    if point_with_text(&v).is_some() {
         return PointExpr3::deserialize(&v)
             .map(|p| Some(MoveTranslate::Exprs(p)))
             .map_err(|_| D::Error::custom(whole("translate entries must be numbers or length expressions")));
@@ -1528,7 +1538,7 @@ move_point!(axis_key, "axis", false, Direction3);
 /// `occurrence.move`'s `origin`, as `translate`: three numbers or length expressions (#8192).
 fn move_origin_key<'de, D: Deserializer<'de>>(d: D) -> Result<Option<MoveTranslate>, D::Error> {
     let v = Value::deserialize(d)?;
-    if matches!(&v, Value::Array(a) if a.len() == 3 && a.iter().any(Value::is_string)) {
+    if point_with_text(&v).is_some() {
         return PointExpr3::deserialize(&v)
             .map(|p| Some(MoveTranslate::Exprs(p)))
             .map_err(|_| D::Error::custom(whole("origin entries must be numbers or length expressions")));

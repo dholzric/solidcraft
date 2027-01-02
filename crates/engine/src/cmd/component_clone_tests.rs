@@ -4150,6 +4150,10 @@ fn a_copy_takes_lengths_as_text_in_translate() {
         let placed = s.doc.occurrences.iter().find(|o| Some(o.id) == made["occurrence"].as_u64()).unwrap();
         near(placed.transform[3][0], 25.4);
         near(placed.transform[3][2], 20.0);
+        // The `{x, y, z}` form the schema also gives reads the same.
+        let made = run(&mut s, command, json!({"component":part,"translate":{"x":"2 in","y":0,"z":0}}));
+        let placed = s.doc.occurrences.iter().find(|o| Some(o.id) == made["occurrence"].as_u64()).unwrap();
+        near(placed.transform[3][0], 50.8);
         let before = s.doc.occurrences.len();
         let refused = s.execute(command, &json!({"component":part,"translate":["gap",0,0]})).unwrap_err().to_string();
         assert!(refused.contains("`gap`"), "{command}: {refused}");
