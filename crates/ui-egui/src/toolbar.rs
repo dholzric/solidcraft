@@ -2272,14 +2272,14 @@ impl<'n> RibbonPanels<'n> {
                     } else if labels {
                         // Playback switches its face to Stop History while running, but
                         // retains the width of Play History. Splits keep their family width.
-                        let sizing = if split.is_some() {
-                            split_title.as_str()
+                        let width = if split.is_some() {
+                            ribbon::split_button_width(painter, &split_title)
                         } else if pinned.id == "timeline.play" {
-                            ribbon_size_label(app, pinned, None)
+                            ribbon::button_width(painter, ribbon_size_label(app, pinned, None))
                         } else {
-                            &label
+                            ribbon::button_width(painter, &label)
                         };
-                        ButtonSize { width: ribbon::button_width(painter, sizing), min_width: BUTTON_MIN_WIDTH }
+                        ButtonSize { width, min_width: BUTTON_MIN_WIDTH }
                     } else {
                         let width = if split.is_some() { 50.0 } else { 40.0 };
                         ButtonSize { width, min_width: width }
@@ -2349,7 +2349,12 @@ impl<'n> RibbonPanels<'n> {
                 .iter()
                 .map(|b| {
                     if labels {
-                        ButtonSize { width: ribbon::button_width(painter, &b.label), min_width: BUTTON_MIN_WIDTH }
+                        let width = if b.id.starts_with(crate::plugin_menu::RIBBON_GROUP_PREFIX) {
+                            ribbon::split_button_width(painter, &b.label)
+                        } else {
+                            ribbon::button_width(painter, &b.label)
+                        };
+                        ButtonSize { width, min_width: BUTTON_MIN_WIDTH }
                     } else {
                         ButtonSize { width: 40.0, min_width: 40.0 }
                     }

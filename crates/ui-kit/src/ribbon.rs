@@ -115,6 +115,8 @@ pub const BUTTON_MAX_WIDTH: f32 = 76.0;
 /// cut with an ellipsis (#9083). A label that can wrap still wraps at [`BUTTON_MAX_WIDTH`].
 pub const BUTTON_WORD_MAX_WIDTH: f32 = 100.0;
 pub const BUTTON_LABEL_PADDING: f32 = 10.0;
+/// The room a split button's name leaves for the arrow beside it.
+const SPLIT_ARROW_ROOM: f32 = 16.0;
 /// Where a button's label starts below the button's top edge, under its icon.
 pub const BUTTON_LABEL_TOP: f32 = 32.0;
 /// Room kept below a button's label, inside its highlight.
@@ -332,9 +334,18 @@ pub fn label_width(painter: &egui::Painter, text: &str) -> f32 {
 /// A button's width for `label`: its lines wrapped at [`BUTTON_MAX_WIDTH`], or up to
 /// [`BUTTON_WORD_MAX_WIDTH`] for a single word that has nowhere to wrap.
 pub fn button_width(painter: &egui::Painter, label: &str) -> f32 {
-    let widest =
-        label_lines(painter, label, BUTTON_MAX_WIDTH - BUTTON_LABEL_PADDING).iter().map(|line| label_width(painter, line)).fold(0.0_f32, f32::max);
-    (widest + BUTTON_LABEL_PADDING).clamp(BUTTON_MIN_WIDTH, button_max_width(label))
+    width_keeping(painter, label, BUTTON_LABEL_PADDING)
+}
+
+/// A split button's width for `label`: as [`button_width`], with the arrow's room beside the name.
+pub fn split_button_width(painter: &egui::Painter, label: &str) -> f32 {
+    width_keeping(painter, label, SPLIT_ARROW_ROOM)
+}
+
+/// The width of a button whose `label` is drawn `room` narrower than the button.
+fn width_keeping(painter: &egui::Painter, label: &str, room: f32) -> f32 {
+    let widest = label_lines(painter, label, BUTTON_MAX_WIDTH - room).iter().map(|line| label_width(painter, line)).fold(0.0_f32, f32::max);
+    (widest + room).clamp(BUTTON_MIN_WIDTH, button_max_width(label))
 }
 
 /// The widest a button for `label` may be: [`BUTTON_WORD_MAX_WIDTH`] for one word (no space,
@@ -927,7 +938,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
                     }
                 }
                 if labels {
-                    let galley = button_galley(&painter, s.title, ar.width() - 16.0, t.text);
+                    let galley = button_galley(&painter, s.title, ar.width() - SPLIT_ARROW_ROOM, t.text);
                     painter.galley(pos2(ar.center().x - 4.0, label_top(whole, galley.size().y)), galley, t.text);
                     dropdown_arrow(&painter, pos2(ar.right() - 6.0, ar.center().y), t.text_dim);
                 } else {

@@ -7637,3 +7637,23 @@ fn several_files_for_an_importer_form_are_none_of_them_dropped() {
     assert_eq!(h.app.file_load.queued_requests().back().map(|r| r.path.as_str()), Some(a.as_str()), "{:?}", h.app.status);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// #47022: a ribbon group's button keeps room for its arrow, so its name shows whole.
+#[test]
+fn a_ribbon_groups_name_shows_whole_beside_its_arrow() {
+    let mut h = crate::scenario::Harness::new();
+    let mut plugin = grouped_gears();
+    plugin.ribbon_groups = serde_json::from_value(json!([{"label":"Knowledge","entries":["bevel","spur"]}])).unwrap();
+    h.app.plugin_menu.listed = vec![plugin];
+    h.frames(4);
+    let drawn: Vec<String> = h
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+            _ => None,
+        })
+        .filter(|text| text.starts_with("Know"))
+        .collect();
+    assert_eq!(drawn, ["Knowledge"]);
+}
